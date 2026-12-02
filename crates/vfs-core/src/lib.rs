@@ -2,6 +2,7 @@
 #![forbid(unsafe_code)]
 //! VFS contracts and canonical path parsing. Concrete filesystems (RAMFS,
 //! FAT, ext2/4, ISO9660, etc.) provide inode and mount implementations.
+//! Paths are cleaned up before they wander through the filesystem. No sneaky `..` escapes, nya~
 
 pub const MAX_PATH_BYTES: usize = 1024;
 pub const MAX_COMPONENTS: usize = 64;
