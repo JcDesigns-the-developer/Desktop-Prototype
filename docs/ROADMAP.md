@@ -5,8 +5,9 @@ This roadmap separates the desired end state from features that actually exist. 
 ## Stage 0 — Repository and kernel foundation
 - [x] Create the Rust workspace.
 - [x] Establish the kernel crate boundary.
-- [ ] Confirm reuse license/permission for Diafragma-ROS and integrate its bootable kernel foundation.
-- [ ] Reproduce the upstream build and boot process before making behavioral changes.
+- [x] Confirm direct reuse permission with the Diafragma-ROS maintainer.
+- [x] Import the Rust kernel, framebuffer, memory, interrupt, input, RAMFS, syscall, and desktop source foundation.
+- [ ] Reproduce and validate the upstream build and boot process before making behavioral changes.
 - [ ] Record supported emulator and hardware targets.
 
 ## Stage 1 — Kernel fundamentals
