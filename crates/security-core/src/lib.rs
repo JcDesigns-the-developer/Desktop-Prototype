@@ -2,6 +2,7 @@
 #![forbid(unsafe_code)]
 //! Capability-based authorization primitives. These types do not replace
 //! address-space isolation, syscall validation, or a kernel security policy.
+//! Tiny permission tokens, big responsibility. Always check the object AND the requested rights, nya~
 
 pub const MAX_CAPABILITIES: usize = 128;
 
