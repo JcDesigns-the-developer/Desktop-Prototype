@@ -1,4 +1,5 @@
 //oh this shit gonna be funnnnnn C:<
+// Syscalls are the tiny front desk: validate user pointers before letting anything through, nya~
 //this is so ring3 can beg on its knees and hope that i as the develepor or you as a modder allows ring3 to use stuff :D
 pub const N_READ_KEY: u64 = 0; //blocking returns ascci or 0x1B for esc
 pub const N_WRITE: u64 = 1; // write ptr and len 256B ascii only cap so there is no heap bs i have to fix
