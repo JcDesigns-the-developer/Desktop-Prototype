@@ -2,6 +2,7 @@
 #![forbid(unsafe_code)]
 //! Small, allocation-free network wire-format primitives.
 //! This is not yet a complete TCP/IP stack or a network device driver.
+//! Parse only what the packet actually contains; malformed frames don't get a free pass, nya~ ♡
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum PacketError {
