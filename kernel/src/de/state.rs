@@ -1,4 +1,5 @@
 //de state, fixed buffers 
+// Fixed-size buffers keep the desktop predictable and heap-free for now. Tiny and tidy, just how we like it. :3
 use crate::de::config::AppId;
 
 pub const OUT_LINES: usize = 18;
