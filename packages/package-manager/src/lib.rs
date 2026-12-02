@@ -2,6 +2,7 @@
 //!
 //! Metadata inspection only: no maintainer scripts, PKGBUILDs, payload extraction,
 //! or package installation occurs in this crate.
+//! Package metadata gets inspected gently; no surprise installs or privileged scripts, pinky promise. :3
 #![forbid(unsafe_code)]
 
 use std::fs;
