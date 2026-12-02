@@ -10,7 +10,7 @@ and yes before you ask I did wright this in html cause it's better than md
 
 if you really wanted to you could add this whole project and just say fuck it if you really wanted to
 
-but like I said look at the files read through them and copy methods if you want :3
+but like I was going to say look at the files read through them and copy methods if you want :3
          </p>    
 </div>
 <hr>
