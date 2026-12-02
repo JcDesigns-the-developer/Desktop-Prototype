@@ -16,13 +16,16 @@ This roadmap turns the full requirements in FEATURE_SPECIFICATION.md into staged
 - [ ] Physical and virtual memory management.
 - [ ] Kernel heap and allocation policy.
 - [ ] Interrupt and exception handling.
-- [ ] Timer and scheduler foundations.
+- [x] Add host-testable task-state and fixed-capacity run-queue primitives (not yet wired to CPU context switching).
+- [ ] Timer and scheduler integration in the kernel.
 - [ ] Process and thread lifecycle.
+- [x] Define versioned, allocation-free kernel/userspace ABI types.
 - [ ] System-call boundary and user/kernel isolation.
 - [ ] Kernel object and synchronization model.
 - [ ] Panic, error reporting, logging, shutdown, and recovery paths.
 
 ## Stage 2 — Hardware and storage
+- [x] Add an allocation-free device descriptor and registry foundation (PCI/USB discovery and driver binding remain unimplemented).
 - [ ] Hardware abstraction and driver model.
 - [ ] PCI/PCIe enumeration and driver loading.
 - [ ] Keyboard and mouse input pipeline.
@@ -31,6 +34,7 @@ This roadmap turns the full requirements in FEATURE_SPECIFICATION.md into staged
 - [ ] Ethernet, Wi-Fi, and Bluetooth drivers.
 - [ ] Battery and thermal monitoring.
 - [ ] Block-device abstraction and storage-controller drivers.
+- [x] Add VFS path canonicalization and filesystem/block-device contracts (mounting and persistent filesystems remain unimplemented).
 - [ ] Persistent filesystem, partitions, volume management, and mount layer.
 - [ ] Permissions, ownership, SSD maintenance, and storage diagnostics.
 
@@ -51,8 +55,9 @@ This roadmap turns the full requirements in FEATURE_SPECIFICATION.md into staged
 - [ ] Software catalog/store and application reputation checks.
 
 ## Stage 5 — Linux package formats
+- [x] Initial Debian .deb archive reader and control metadata parser (inspection only).
+- [x] Initial Arch package archive and .PKGINFO metadata reader (inspection only).
 - [ ] Shared package-adapter interface and package database.
-- [ ] Debian .deb archive reader and metadata parser.
 - [ ] Debian repository indexes, dependency handling, and package scripts policy.
 - [ ] Arch package archive and metadata reader.
 - [ ] Arch repository database and dependency handling.
@@ -72,9 +77,11 @@ Package-format support does not by itself make Linux executables runnable. Packa
 - [ ] Compatibility test suite using real applications.
 
 ## Stage 7 — Networking and security
+- [x] Add host-testable Ethernet, IPv4, UDP parsing and checksum primitives (not a complete network stack).
 - [ ] Network stack, IP configuration, DNS, and routing.
 - [ ] Firewall, network discovery, and diagnostics.
 - [ ] File sharing, VPN, remote desktop, internet sharing, and hotspot support.
+- [x] Add generation-tagged capability and rights primitives (not yet enforced by kernel objects or syscalls).
 - [ ] User accounts, authentication, groups, and permission policy.
 - [ ] Secure boot and hardware-backed security where supported.
 - [ ] Drive encryption, credential protection, exploit mitigations, and security auditing.
