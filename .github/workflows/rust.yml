@@ -29,8 +29,8 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
-      - name: Test ABI, device model, VFS, scheduler, and package manager
-        run: cargo test -p kernel-abi -p device-model -p vfs-core -p task-core -p package-manager
+      - name: Test system libraries
+        run: cargo test -p kernel-abi -p device-model -p vfs-core -p task-core -p security-core -p net-core -p package-manager
 
   formatting:
     name: Rust formatting
@@ -40,10 +40,12 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
         with:
           components: rustfmt
-      - name: Check formatting of new subsystem crates
+      - name: Check formatting of subsystem crates
         run: |
           cargo fmt --manifest-path crates/kernel-abi/Cargo.toml -- --check
           cargo fmt --manifest-path crates/device-model/Cargo.toml -- --check
           cargo fmt --manifest-path crates/vfs-core/Cargo.toml -- --check
           cargo fmt --manifest-path crates/task-core/Cargo.toml -- --check
+          cargo fmt --manifest-path crates/security-core/Cargo.toml -- --check
+          cargo fmt --manifest-path crates/net-core/Cargo.toml -- --check
           cargo fmt --manifest-path packages/package-manager/Cargo.toml -- --check
