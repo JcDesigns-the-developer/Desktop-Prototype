@@ -1,4 +1,5 @@
 //physical frame allocator no heap just a thicc bitmap in .bss
+// Tiny memory-management reminder: recycled frames are zeroed so old secrets don't peek through, nya~ ♡
 //1 bit per 4k frame (1 is used 0 is free) and only the first 4gb is 256M cuz its plenty
 //everything starts USED memmap only freez up the usable ranges so kernel/fb/bootloader
 //memory can never be handed out by "accident" frames get zeroed on alloc so ring3
