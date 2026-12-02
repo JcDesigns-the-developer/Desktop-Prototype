@@ -7,6 +7,8 @@ members = [
     "crates/device-model",
     "crates/vfs-core",
     "crates/task-core",
+    "crates/security-core",
+    "crates/net-core",
 ]
 resolver = "2"
 
