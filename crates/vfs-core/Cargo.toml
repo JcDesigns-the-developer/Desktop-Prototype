@@ -1,0 +1,9 @@
+[package]
+name = "vfs-core"
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+description = "Allocation-free virtual filesystem path and mount primitives"
+
+[lib]
+path = "src/lib.rs"
