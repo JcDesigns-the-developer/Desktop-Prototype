@@ -1,4 +1,5 @@
 //paging so you cant touchy touchy ring 0 from ring3 or FB/kernel cuz that would be bad stolen from cidnerros
+// Page tables are the velvet rope between user space and the kernel. Check every mapping, cutie. ♡
 use core::arch::asm;
 use crate::serial;
 
