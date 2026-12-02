@@ -1,0 +1,9 @@
+[package]
+name = "device-model"
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+description = "Allocation-free device model contracts and registry primitives"
+
+[lib]
+path = "src/lib.rs"
