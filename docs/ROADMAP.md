@@ -1,12 +1,13 @@
 # Implementation Roadmap
 
-This roadmap separates the desired end state from features that actually exist. Each stage should land with build checks, tests where possible, and updated documentation.
+This roadmap turns the full requirements in FEATURE_SPECIFICATION.md into staged engineering work. Checkboxes represent verified implementation progress, not design intent.
 
 ## Stage 0 — Repository and kernel foundation
 - [x] Create the Rust workspace.
 - [x] Establish the kernel crate boundary.
 - [x] Confirm direct reuse permission with the Diafragma-ROS maintainer.
 - [x] Import the Rust kernel, framebuffer, memory, interrupt, input, RAMFS, syscall, and desktop source foundation.
+- [x] Record the complete requested OS feature inventory in docs/FEATURE_SPECIFICATION.md.
 - [ ] Reproduce and validate the upstream build and boot process before making behavioral changes.
 - [ ] Record supported emulator and hardware targets.
 
@@ -18,37 +19,49 @@ This roadmap separates the desired end state from features that actually exist. 
 - [ ] Timer and scheduler foundations.
 - [ ] Process and thread lifecycle.
 - [ ] System-call boundary and user/kernel isolation.
+- [ ] Kernel object and synchronization model.
+- [ ] Panic, error reporting, logging, shutdown, and recovery paths.
 
 ## Stage 2 — Hardware and storage
-- [ ] PCI/PCIe enumeration and driver model.
-- [ ] Keyboard, mouse, USB, display, audio, and network drivers.
-- [ ] Block-device abstraction.
-- [ ] Persistent filesystem and mount layer.
-- [ ] Permissions, ownership, and filesystem safety.
+- [ ] Hardware abstraction and driver model.
+- [ ] PCI/PCIe enumeration and driver loading.
+- [ ] Keyboard and mouse input pipeline.
+- [ ] USB host and device support.
+- [ ] Display, GPU, audio, camera, printer, scanner, and sensor support.
+- [ ] Ethernet, Wi-Fi, and Bluetooth drivers.
+- [ ] Battery and thermal monitoring.
+- [ ] Block-device abstraction and storage-controller drivers.
+- [ ] Persistent filesystem, partitions, volume management, and mount layer.
+- [ ] Permissions, ownership, SSD maintenance, and storage diagnostics.
 
-## Stage 3 — Desktop
-- [ ] Input event pipeline.
+## Stage 3 — Desktop environment
+- [ ] Input event pipeline for keyboard, mouse, touch, and gestures.
 - [ ] Compositor and window manager.
-- [ ] Window movement, resizing, focus, and stacking.
-- [ ] Desktop shell, panel, launcher, and notifications.
-- [ ] Settings, file manager, terminal, and system monitor.
-- [ ] Accessibility and display scaling.
+- [ ] Window movement, resizing, focus, stacking, transparency, and animation.
+- [ ] Desktop shell, panel/taskbar, launcher, and notification service.
+- [ ] Settings, file manager, terminal, clipboard, and system monitor.
+- [ ] Multi-monitor configuration, display scaling, and accessibility.
 
 ## Stage 4 — Native application platform
 - [ ] Executable loader and native application ABI.
-- [ ] Runtime libraries and service management.
+- [ ] Runtime libraries and service manager.
+- [ ] Application lifecycle, background-task policy, and component communication.
 - [ ] Native package format and signed repositories.
 - [ ] Install, update, remove, rollback, and dependency resolution.
+- [ ] Software catalog/store and application reputation checks.
 
 ## Stage 5 — Linux package formats
-- [ ] Debian `.deb` archive reader and metadata parser.
-- [ ] Debian repository index and dependency handling.
+- [ ] Shared package-adapter interface and package database.
+- [ ] Debian .deb archive reader and metadata parser.
+- [ ] Debian repository indexes, dependency handling, and package scripts policy.
 - [ ] Arch package archive and metadata reader.
-- [ ] AUR recipe metadata and source retrieval.
-- [ ] Sandboxed recipe builds with explicit permissions.
-- [ ] Package conflict detection and transactional installation.
+- [ ] Arch repository database and dependency handling.
+- [ ] AUR metadata and PKGBUILD recipe retrieval/review.
+- [ ] Sandboxed AUR/source builds with explicit permissions.
+- [ ] Signature/integrity verification, conflict detection, and transactional installation.
+- [ ] Evaluate RPM, APK, and Flatpak adapters.
 
-Package-format support does not by itself make Linux executables runnable.
+Package-format support does not by itself make Linux executables runnable. Package scripts and AUR build recipes are untrusted code and must be sandboxed.
 
 ## Stage 6 — Linux application compatibility
 - [ ] ELF loading and dynamic linking.
@@ -56,19 +69,32 @@ Package-format support does not by itself make Linux executables runnable.
 - [ ] Linux process, thread, signal, and futex behavior.
 - [ ] Linux-compatible filesystem and device interfaces.
 - [ ] Runtime library strategy.
-- [ ] Compatibility test suite.
+- [ ] Compatibility test suite using real applications.
 
-## Stage 7 — Platform services
-- [ ] Networking stack and configuration.
-- [ ] Security policy, capabilities, and isolation.
-- [ ] Power management and sleep states.
-- [ ] Audio/video and multimedia.
-- [ ] GPU acceleration and graphics APIs.
-- [ ] Developer SDK, diagnostics, and debugging tools.
+## Stage 7 — Networking and security
+- [ ] Network stack, IP configuration, DNS, and routing.
+- [ ] Firewall, network discovery, and diagnostics.
+- [ ] File sharing, VPN, remote desktop, internet sharing, and hotspot support.
+- [ ] User accounts, authentication, groups, and permission policy.
+- [ ] Secure boot and hardware-backed security where supported.
+- [ ] Drive encryption, credential protection, exploit mitigations, and security auditing.
+- [ ] Antivirus/reputation and real-time protection architecture.
+
+## Stage 8 — Multimedia, gaming, and developer platform
+- [ ] Audio playback and recording.
+- [ ] Video decode/encode and screen capture.
+- [ ] GPU acceleration, graphics APIs, and shader pipeline.
+- [ ] Game mode, overlay, and game recording.
+- [ ] Virtualization and container isolation.
+- [ ] Developer SDK, scripting interfaces, diagnostics, and debugging tools.
+- [ ] Web hosting and remote administration tools.
+- [ ] Cloud sync, backup, and file version history.
 
 ## Engineering rules
-- Keep kernel code no-std where required by the target.
+- Keep kernel code no_std where required by the target.
 - Keep unsafe code small, documented, and isolated behind safe interfaces.
+- Keep the kernel, user-space services, desktop, and compatibility layers separated.
 - Do not claim a feature works until it has an implementation and a reproducible test.
-- Treat package installation and execution compatibility as separate milestones.
-- Preserve upstream attribution and comply with the upstream license.
+- Treat package parsing, package installation, executable loading, and ABI compatibility as separate milestones.
+- Run third-party build scripts and package lifecycle scripts with least privilege in a restricted environment.
+- Preserve upstream attribution and comply with the upstream maintainer's reuse terms.
