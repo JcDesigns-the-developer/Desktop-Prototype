@@ -124,7 +124,7 @@ mod tests {
 
     #[test]
     fn checksum_of_validated_header_is_zero() {
-        let header = [0x45, 0, 0, 20, 0, 0, 0, 0, 64, 1, 0x7a, 0xe7, 127, 0, 0, 1, 127, 0, 0, 1];
+        let header = [0x45, 0, 0, 20, 0, 0, 0, 0, 64, 1, 0x7c, 0xe7, 127, 0, 0, 1, 127, 0, 0, 1];
         assert_eq!(internet_checksum(&header), 0);
     }
 
