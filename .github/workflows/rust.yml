@@ -10,21 +10,40 @@ permissions:
   contents: read
 
 jobs:
-  validate:
+  kernel:
+    name: Kernel and boot tooling
     runs-on: ubuntu-latest
     steps:
-      - name: Check out source
-        uses: actions/checkout@v4
-      - name: Install Rust toolchain
-        uses: dtolnay/rust-toolchain@stable
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
         with:
           targets: x86_64-unknown-none
-          components: rustfmt
-      - name: Format package manager sources
-        run: cargo fmt --manifest-path packages/package-manager/Cargo.toml
-      - name: Check kernel target
+      - name: Check freestanding kernel
         run: cargo check -p Diafragma_OS --target x86_64-unknown-none
-      - name: Check build tooling
+      - name: Check image tooling
         run: cargo check -p xtask
-      - name: Test package manager
-        run: cargo test -p package-manager
+
+  libraries:
+    name: Host-testable system libraries
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Test ABI, device model, VFS, scheduler, and package manager
+        run: cargo test -p kernel-abi -p device-model -p vfs-core -p task-core -p package-manager
+
+  formatting:
+    name: Rust formatting
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt
+      - name: Check formatting of new subsystem crates
+        run: |
+          cargo fmt --manifest-path crates/kernel-abi/Cargo.toml -- --check
+          cargo fmt --manifest-path crates/device-model/Cargo.toml -- --check
+          cargo fmt --manifest-path crates/vfs-core/Cargo.toml -- --check
+          cargo fmt --manifest-path crates/task-core/Cargo.toml -- --check
+          cargo fmt --manifest-path packages/package-manager/Cargo.toml -- --check
