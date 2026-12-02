@@ -13,5 +13,5 @@ if you really wanted to you could add this whole project and just say fuck it if
 but like I said look at the files read through them and copy methods if you want :3
          </p>    
 </div>
-
-<small style="opacity: 0.5;">oh and stay cute ^v^</small>
+<hr>
+<small>oh and stay cute ^v^</small>
