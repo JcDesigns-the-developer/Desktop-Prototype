@@ -14,4 +14,4 @@ but like I said look at the files read through them and copy methods if you want
          </p>    
 </div>
 
--# oh and stay cute ^v^
+<small style="opacity: 0.5;">oh and stay cute ^v^</small>
