@@ -1,4 +1,6 @@
 use crate::de::{config, render, state::{State, Terminal, INPUT_LEN, LINE_LEN}, theme, util, window};
+// A tiny terminal for the desktop; commands stay inside the kernel-owned interface, nya~
+use crate::de::{config, render, state::{State, Terminal, INPUT_LEN, LINE_LEN}, theme, util, window};
 use crate::ps2::Key;
 
 pub fn start(t: &mut Terminal) {
