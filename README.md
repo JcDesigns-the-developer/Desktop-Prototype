@@ -39,6 +39,10 @@ The original Lua prototype is intentionally excluded. The operating-system imple
 
 The project targets x86_64-unknown-none and uses the Limine boot protocol. See .cargo/config.toml, rust-toolchain.toml, and the xtask helper for the current upstream build workflow. Build and boot validation remains a separate required milestone.
 
+## Before implementing
+
+Read the existing code before making changes. Check the relevant modules and documentation, see what is already implemented, then choose the feature or subsystem you want to work on. Build on the existing Rust architecture instead of duplicating working code, and test your changes where possible.
+
 ## Roadmap
 
 See [docs/ROADMAP.md](docs/ROADMAP.md).
