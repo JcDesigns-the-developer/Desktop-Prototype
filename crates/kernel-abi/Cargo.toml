@@ -1,0 +1,9 @@
+[package]
+name = "kernel-abi"
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+description = "Stable, allocation-free ABI types shared by the Desktop-Prototype kernel and userspace"
+
+[lib]
+path = "src/lib.rs"
