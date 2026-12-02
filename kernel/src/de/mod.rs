@@ -1,5 +1,6 @@
 #![deny(unsafe_code)] //de stays safe rust only, hardware lives in gfx/ps2 :3
 //ported from init.lua
+// The desktop is the cozy layer users actually touch; keep its safe-Rust boundary tidy, nya~ ♡
 pub mod config;
 pub mod theme;
 pub mod render;
