@@ -42,3 +42,6 @@ The project targets x86_64-unknown-none and uses the Limine boot protocol. See .
 ## Roadmap
 
 See [docs/ROADMAP.md](docs/ROADMAP.md).
+## Architecture
+
+The project is being split into independently testable Rust subsystems. See [the architecture document](docs/ARCHITECTURE.md) for workspace responsibilities, layering rules, engineering requirements, and current limitations.
