@@ -2,6 +2,7 @@
 #![forbid(unsafe_code)]
 //! Scheduler state machine and fixed-capacity run-queue primitives.
 //! Architecture context switching remains in the kernel's architecture layer.
+//! This queue keeps the little tasks in line; actual CPU switching is handled elsewhere, okay? ♡
 
 pub const MAX_TASKS: usize = 256;
 
