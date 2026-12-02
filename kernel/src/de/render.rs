@@ -1,4 +1,5 @@
 //safe wrappers so DE code never gets to touch the FB unsafe directly :3
+// Safe drawing helpers: desktop widgets ask nicely, and the graphics layer does the framebuffer work. ♡
 use crate::gfx;
 
 pub fn size() -> (u64, u64) { (gfx::width(), gfx::height()) }
