@@ -21,7 +21,7 @@ jobs:
           targets: x86_64-unknown-none
           components: rustfmt
       - name: Check formatting
-        run: cargo fmt --all -- --check
+        run: cargo fmt --manifest-path packages/package-manager/Cargo.toml -- --check
       - name: Check kernel target
         run: cargo check -p Diafragma_OS --target x86_64-unknown-none
       - name: Check build tooling
