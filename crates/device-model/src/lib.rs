@@ -2,6 +2,7 @@
 #![forbid(unsafe_code)]
 //! Device model contracts. Bus discovery and hardware drivers implement these
 //! interfaces; this crate deliberately performs no port I/O or MMIO itself.
+//! Devices get neat little identity cards here; discovery and drivers do the heavy lifting, hehe. ♡
 
 pub const MAX_DEVICES: usize = 128;
 pub const MAX_NAME: usize = 48;
