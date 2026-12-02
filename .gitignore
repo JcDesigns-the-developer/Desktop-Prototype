@@ -1,10 +1,25 @@
-/target
-/build
-/dist
+#rust build junk
+target/*
+kernel/target/
+xtask/target/
+**/target/
+
+#generated related to iso
 *.iso
+iso_root/*
+limine-uefi-cd.bin
 *.img
-*.bin
-*.elf
-*.map
+*.fd
+OVMF_VARS*
+*.log
+serial.log
+*.swp
+*.bak
+*.orig
+flycheck*
+
+#editor related
+.vscode/
+.idea/
+*~
 .DS_Store
-Thumbs.db
