@@ -1,0 +1,9 @@
+[package]
+name = "net-core"
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+description = "Allocation-free Ethernet, IPv4, and UDP parsing primitives"
+
+[lib]
+path = "src/lib.rs"
