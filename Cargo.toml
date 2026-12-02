@@ -1,7 +1,21 @@
 [workspace]
-members = ["kernel", "xtask", "packages/package-manager"]
+members = [
+    "kernel",
+    "xtask",
+    "packages/package-manager",
+    "crates/kernel-abi",
+    "crates/device-model",
+    "crates/vfs-core",
+    "crates/task-core",
+]
 resolver = "2"
+
+[workspace.package]
+edition = "2021"
+license = "MIT"
+
 [profile.dev]
 panic = "abort"
+
 [profile.release]
 panic = "abort"
