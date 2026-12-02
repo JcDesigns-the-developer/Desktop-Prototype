@@ -258,3 +258,10 @@ pub static FONT_DATA: &[u8] = &[
     16, 32, 64, 126, 0, 0, 0, 0, 0, 0, 56, 68, 64, 64, 64, 64, 64, 64, 64, 64, 0, 0, 0, 0
 
 ];
+
+/// Return the 8x16 bitmap for an ASCII/extended byte character.
+/// Each glyph occupies 16 consecutive scanline bytes.
+pub fn glyph(character: u8) -> &'static [u8] {
+    let offset = (character as usize) * 16;
+    &FONT_DATA[offset..offset + 16]
+}
