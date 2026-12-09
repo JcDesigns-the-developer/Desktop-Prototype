@@ -296,10 +296,17 @@ def preserve_and_rollback(paths: list[str], baseline: str, reason: str) -> str:
     stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
     patch_path = REJECTED_DIR / f"{stamp}.patch"
     patch_path.write_text(f"# Rejected candidate: {reason}\n\n{patch}", encoding="utf-8")
-    tracked = run_process(["git", "restore", "--source", baseline, "--staged", "--worktree", "--", *safe_paths], check=False)
-    if tracked.returncode:
-        raise RuntimeError("Could not safely restore failed candidate; manual inspection is required.")
-    for relative in safe_paths:
+    tracked_paths = run_process(["git", "ls-files", "-z", "--", *safe_paths], check=True).stdout.split("\\0")
+    tracked_paths = [path for path in tracked_paths if path]
+    if tracked_paths:
+        restored = run_process(
+            ["git", "restore", "--source", baseline, "--staged", "--worktree", "--", *tracked_paths],
+            check=False
+        )
+        if restored.returncode:
+            raise RuntimeError("Could not safely restore tracked candidate files; manual inspection is required.")
+    untracked_paths = [path for path in safe_paths if path not in tracked_paths]
+    for relative in untracked_paths:
         target = REPO_ROOT / relative
         if target.is_file() or target.is_symlink():
             target.unlink(missing_ok=True)
@@ -401,10 +408,15 @@ def one_cycle(config: dict[str, Any]) -> bool:
         return True
     except Exception as exc:
         logging.exception("Cycle stopped safely: %s", exc)
-        if baseline and paths:
+        if baseline:
             try:
-                patch = preserve_and_rollback(paths, baseline, str(exc))
-                logging.warning("Unsafe candidate discarded; patch retained at %s", patch)
+                paths = changed_paths() or paths
+                if paths:
+                    patch = preserve_and_rollback(paths, baseline, str(exc))
+                else:
+                    patch = ""
+                if patch:
+                    logging.warning("Unsafe candidate discarded; patch retained at %s", patch)
             except Exception:
                 logging.exception("Automatic rollback failed. Stop the service and inspect the worktree.")
         record_cycle(started, "blocked", details=str(exc))
