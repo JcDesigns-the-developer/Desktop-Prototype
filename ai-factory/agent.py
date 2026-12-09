@@ -410,13 +410,14 @@ def one_cycle(config: dict[str, Any]) -> bool:
         logging.exception("Cycle stopped safely: %s", exc)
         if baseline:
             try:
-                paths = changed_paths() or paths
-                if paths:
-                    patch = preserve_and_rollback(paths, baseline, str(exc))
+                current_head = git("rev-parse", "HEAD")
+                if current_head != baseline:
+                    logging.error("HEAD moved after validation. Keeping the local commit intact for manual push/review.")
                 else:
-                    patch = ""
-                if patch:
-                    logging.warning("Unsafe candidate discarded; patch retained at %s", patch)
+                    paths = changed_paths() or paths
+                    if paths:
+                        patch = preserve_and_rollback(paths, baseline, str(exc))
+                        logging.warning("Unsafe candidate discarded; patch retained at %s", patch)
             except Exception:
                 logging.exception("Automatic rollback failed. Stop the service and inspect the worktree.")
         record_cycle(started, "blocked", details=str(exc))
