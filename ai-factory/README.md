@@ -1,107 +1,54 @@
 # JC OS Factory
 
-A local, continuously running AI development worker for Desktop-Prototype.
+A continuously running, local-model development worker for Desktop-Prototype. It proposes one small change at a time and only pushes candidates that pass independent quality gates.
 
-It uses Ollama on Windows for local inference, OpenCode in WSL2 as the coding agent, Python + SQLite for persistent supervision, Cargo for validation, and Git for automatic updates to `ai/auto-dev`.
+## Safety model
 
-The factory never writes to `main`. It commits and pushes only after every configured Cargo check passes.
+- The worker uses a dedicated branch (`ai/auto-dev`), never `main`.
+- The model receives a minimal environment; unrelated process tokens and cloud credentials are not passed to OpenCode.
+- OpenCode is configured to deny shell, web, subagents, external-directory access and edits to the factory itself.
+- The supervisor independently enforces a strict source allowlist, blocks deletions/renames, symlinks and binary files, and limits each candidate to 15 files / 1,200 changed lines / 1 MB per file.
+- Every candidate runs formatting, freestanding kernel compilation, xtask compilation and library tests before it can be committed.
+- One focused repair may be attempted. If validation still fails, the patch is saved under `ai-factory/state/rejected/` and the worktree is restored to its clean baseline.
+- The worker never pushes failed candidates. Review successful commits and CI results before merging.
+
+**Important:** This is defense in depth, not a security sandbox or a guarantee of correctness. Cargo build scripts and procedural macros execute code during compilation. Run the factory as a dedicated, unprivileged Linux account in a disposable VM/container with no secrets, no production mounts and no sudo access. Do not run it as root or on a machine holding valuable credentials.
 
 ## Hardware profile
 
-Designed around a Ryzen 7 5800, Radeon RX 7700 XT 12GB and 64GB RAM. The default model is `qwen3-coder:30b` (about 19GB on disk). It needs CPU/RAM offload because the full model does not fit in 12GB VRAM. If inference is too slow, change the model in both `config.json` and `opencode.json` to a smaller local coding model.
+The original tuning target is Ryzen 7 5800, Radeon RX 7700 XT 12GB and 64GB RAM. The default Qwen3 Coder 30B model needs CPU/RAM offload; actual speed depends on the Ollama backend and quantization.
 
-## 1. Windows: install and expose Ollama to WSL
+## Ubuntu server / WSL setup
 
-Install Ollama for Windows from https://ollama.com/download/windows.
+The supervisor itself is Linux-compatible and can run on native Ubuntu Server or WSL2. The existing `install-wsl.sh` is specifically for WSL2 with Ollama running on Windows; do not use that installer on native Ubuntu. On native Ubuntu, install Rust, Cargo, QEMU/build tools, OpenCode, Python and Ollama separately, then set `ollama_base_url` to `http://127.0.0.1:11434/v1` (or the private address of a separate Ollama host).
 
-Open **PowerShell as Administrator** in the repository and run:
-
-```powershell
-.\ai-factory\setup-windows.ps1
-```
-
-Close and reopen Ollama after running the script, then download the model:
-
-```powershell
-ollama pull qwen3-coder:30b
-ollama list
-```
-
-The setup script binds Ollama to the Windows host interface and adds a Private-profile firewall rule for the local subnet so WSL2 can reach it. Do not expose port 11434 to public networks or the internet.
-
-## 2. WSL2: install the factory
-
-Open Ubuntu in WSL2, clone this repository if you have not already, and enter its root:
+Clone the worker branch:
 
 ```bash
-git clone https://github.com/JcDesigns-the-developer/Desktop-Prototype.git
+git clone -b ai/auto-dev https://github.com/JcDesigns-the-developer/Desktop-Prototype.git
 cd Desktop-Prototype
-git fetch origin ai/auto-dev
-git switch -c ai/auto-dev --track origin/ai/auto-dev
 ```
 
-Install:
+Create a local config from the example and edit it for the actual model/server:
 
 ```bash
-bash ai-factory/install-wsl.sh
+cp ai-factory/config.example.json ai-factory/config.json
 ```
 
-The installer installs Rust, the `x86_64-unknown-none` target, build tools, QEMU, OpenCode and the Python supervisor. It creates a private `config.json` and configures a systemd user service when WSL systemd is available.
-
-Authenticate GitHub from WSL when prompted:
-
-```bash
-gh auth login
-gh auth setup-git
-```
-
-The Git credential must have permission to push to `JcDesigns-the-developer/Desktop-Prototype`.
-
-## 3. Start and inspect
-
-```bash
-bash ai-factory/status.sh
-bash ai-factory/start.sh
-```
-
-The installer enables the service automatically when systemd is available. Logs are in `ai-factory/state/agent.log`.
-
-Watch logs:
-
-```bash
-journalctl --user -u jc-os-ai.service -f
-```
-
-Stop:
-
-```bash
-bash ai-factory/stop.sh
-```
-
-Run one development cycle in the foreground:
+Run one foreground cycle before enabling any always-on service:
 
 ```bash
 python3 ai-factory/agent.py --once
+python3 ai-factory/agent.py --status
 ```
 
-## 4. How a cycle works
+Only after the one-cycle run succeeds should you configure a persistent systemd service. Keep the checkout clean and dedicated to the worker.
 
-1. Fetch the remote repository and switch to `ai/auto-dev`.
-2. Confirm the worktree is clean.
-3. Ask the local Qwen model to complete one small, high-priority OS task.
-4. OpenCode may read and edit project source, but its shell, web, subagent and external-directory permissions are denied.
-5. The supervisor checks the changed-file allowlist.
-6. The supervisor runs `git diff --check`, the freestanding kernel check, xtask check and host library tests.
-7. Only if every check succeeds, the supervisor commits and pushes to `ai/auto-dev`.
+## Review workflow
 
-The AI cannot edit `ai-factory/`, Git metadata, secrets or workflow files. It cannot push or merge. The Python supervisor owns Git operations.
+1. Inspect the worker log and rejected patch directory.
+2. Review every pushed commit on `ai/auto-dev`.
+3. Wait for GitHub Actions quality gates to pass.
+4. Merge to `main` manually only after reviewing the diff and test results.
 
-## 5. Important notes
-
-- Keep WSL running for continuous work. WSL cannot run while Windows is shut down or asleep.
-- The PC must remain awake and Ollama must remain running.
-- Keep the repository clean while the service is working. It deliberately pauses when it finds unrelated local changes.
-- The first cycle may take a while while the model loads and the Rust workspace compiles.
-- The factory pushes to a branch; review and merge that branch into `main` yourself.
-- Local inference is offline after the model is downloaded, but Git fetch/push still needs internet.
-- This is an autonomous development scaffold, not a guarantee that every AI-generated change is correct. Review commits and CI results.
+Local inference works without internet after model download; Git fetch/push and initial dependency downloads still need network access.
