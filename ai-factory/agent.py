@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Persistent local AI supervisor. OpenCode edits; this process tests and pushes."""
+"""Persistent local AI supervisor. Candidate changes are independently gated before Git."""
 
 from __future__ import annotations
 
@@ -10,6 +10,7 @@ import logging
 import os
 import re
 import shlex
+import shutil
 import sqlite3
 import subprocess
 import sys
@@ -24,15 +25,17 @@ REPO_ROOT = FACTORY_DIR.parent
 STATE_DIR = FACTORY_DIR / "state"
 LOG_PATH = STATE_DIR / "agent.log"
 DB_PATH = STATE_DIR / "history.sqlite3"
+REJECTED_DIR = STATE_DIR / "rejected"
 EXAMPLE_CONFIG = FACTORY_DIR / "config.example.json"
 
-ALLOWED_EXACT = {
-    "README.md", "todo.md", "Cargo.toml", "Cargo.lock", "rust-toolchain.toml"
-}
-ALLOWED_PREFIXES = (
-    ".cargo/", "kernel/", "crates/", "packages/", "xtask/", "desktop/", "docs/"
-)
+ALLOWED_EXACT = {"README.md", "todo.md", "Cargo.toml", "Cargo.lock", "rust-toolchain.toml"}
+ALLOWED_PREFIXES = ("kernel/", "crates/", "packages/", "xtask/", "desktop/", "docs/")
+MAX_CHANGED_FILES = 15
+MAX_CHANGED_LINES = 1200
+MAX_FILE_BYTES = 1_000_000
+DENIED_BASENAMES = {"build.rs", ".env", ".env.local", ".env.production"}
 TESTS_DEFAULT = [
+    ["cargo", "fmt", "--all", "--", "--check"],
     ["cargo", "check", "-p", "Diafragma_OS", "--target", "x86_64-unknown-none"],
     ["cargo", "check", "-p", "xtask"],
     ["cargo", "test", "-p", "kernel-abi", "-p", "device-model", "-p", "vfs-core",
@@ -57,16 +60,28 @@ def load_config(path: Path) -> dict[str, Any]:
     source = path if path.exists() else EXAMPLE_CONFIG
     with source.open("r", encoding="utf-8") as handle:
         config = json.load(handle)
-    config.setdefault("repository", "JcDesigns-the-developer/Desktop-Prototype")
-    config.setdefault("base_branch", "main")
-    config.setdefault("work_branch", "ai/auto-dev")
-    config.setdefault("model", "ollama/qwen3-coder:30b")
-    config.setdefault("ollama_model", "qwen3-coder:30b")
-    config.setdefault("interval_seconds", 300)
-    config.setdefault("agent_timeout_seconds", 2700)
-    config.setdefault("repair_attempts", 1)
-    config.setdefault("auto_push", True)
-    config.setdefault("tests", TESTS_DEFAULT)
+    defaults = {
+        "repository": "JcDesigns-the-developer/Desktop-Prototype",
+        "base_branch": "main",
+        "work_branch": "ai/auto-dev",
+        "model": "ollama/qwen3-coder:30b",
+        "ollama_model": "qwen3-coder:30b",
+        "interval_seconds": 300,
+        "agent_timeout_seconds": 2700,
+        "repair_attempts": 1,
+        "auto_push": True,
+        "tests": TESTS_DEFAULT,
+    }
+    for key, value in defaults.items():
+        config.setdefault(key, value)
+    config["repair_attempts"] = min(2, max(0, int(config["repair_attempts"])))
+    config["interval_seconds"] = max(60, int(config["interval_seconds"]))
+    config["agent_timeout_seconds"] = max(120, int(config["agent_timeout_seconds"]))
+    if not isinstance(config["tests"], list) or not config["tests"]:
+        raise ValueError("config.tests must be a non-empty list of Cargo command arrays")
+    for command in config["tests"]:
+        if not isinstance(command, list) or not command or command[0] != "cargo":
+            raise ValueError("Every configured validation command must be a Cargo command array")
     return config
 
 
@@ -75,11 +90,17 @@ def run_process(
     env: dict[str, str] | None = None
 ) -> subprocess.CompletedProcess[str]:
     logging.info("$ %s", shlex.join(args))
-    result = subprocess.run(
-        args, cwd=REPO_ROOT, env=env, text=True,
-        stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-        timeout=timeout, check=False
-    )
+    try:
+        result = subprocess.run(
+            args, cwd=REPO_ROOT, env=env, text=True,
+            stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+            timeout=timeout, check=False
+        )
+    except subprocess.TimeoutExpired as exc:
+        output = exc.stdout or ""
+        if isinstance(output, bytes):
+            output = output.decode("utf-8", errors="replace")
+        raise RuntimeError(f"Command timed out after {timeout}s: {shlex.join(args)}\n{output[-8000:]}") from exc
     if result.stdout:
         logging.info("%s", result.stdout.rstrip())
     if check and result.returncode:
@@ -106,18 +127,15 @@ def ensure_branch(config: dict[str, Any]) -> None:
     remote = git("remote", "get-url", "origin").lower().removesuffix(".git").rstrip("/")
     if expected not in remote:
         raise RuntimeError(f"origin is {remote!r}, expected repository {expected!r}")
-
     ensure_clean()
     branch, base = config["work_branch"], config["base_branch"]
     git("fetch", "--prune", "origin", timeout=600)
-
     local = subprocess.run(
         ["git", "show-ref", "--verify", "--quiet", f"refs/heads/{branch}"], cwd=REPO_ROOT
     ).returncode == 0
     remote_exists = subprocess.run(
         ["git", "show-ref", "--verify", "--quiet", f"refs/remotes/origin/{branch}"], cwd=REPO_ROOT
     ).returncode == 0
-
     if local:
         git("switch", branch)
         if remote_exists:
@@ -134,7 +152,8 @@ def detect_ollama_base(config: dict[str, Any]) -> str:
     if explicit:
         return str(explicit).rstrip("/")
     try:
-        if "microsoft" in Path("/proc/version").read_text(encoding="utf-8", errors="ignore").lower() or os.environ.get("WSL_DISTRO_NAME"):
+        is_wsl = "microsoft" in Path("/proc/version").read_text(encoding="utf-8", errors="ignore").lower() or bool(os.environ.get("WSL_DISTRO_NAME"))
+        if is_wsl:
             for line in Path("/etc/resolv.conf").read_text(encoding="utf-8").splitlines():
                 parts = line.split()
                 if len(parts) >= 2 and parts[0] == "nameserver":
@@ -146,83 +165,109 @@ def detect_ollama_base(config: dict[str, Any]) -> str:
 
 def check_ollama(base_url: str, model: str) -> None:
     root = re.sub(r"/v1/?$", "", base_url)
-    request = urllib.request.Request(f"{root}/api/tags", method="GET")
     try:
+        request = urllib.request.Request(f"{root}/api/tags", method="GET")
         with urllib.request.urlopen(request, timeout=8) as response:
             data = json.loads(response.read().decode("utf-8"))
     except Exception as exc:
         raise RuntimeError(
-            f"Cannot reach Ollama at {root}. Start Ollama on Windows and run setup-windows.ps1."
+            f"Cannot reach Ollama at {root}. Start Ollama or set ollama_base_url / OLLAMA_OPENAI_BASE_URL."
         ) from exc
     names = {item.get("name", "") for item in data.get("models", [])}
     if model not in names and not any(name.startswith(model.split(":")[0] + ":") for name in names):
-        raise RuntimeError(f"Model {model!r} is missing. Run `ollama pull {model}` on Windows.")
+        raise RuntimeError(f"Model {model!r} is missing from Ollama at {root}. Pull it before starting the factory.")
 
 
 def changed_paths() -> list[str]:
-    raw = git("status", "--porcelain", "-z", "--untracked-files=all")
-    paths = []
-    for entry in raw.split("\0"):
-        if not entry:
-            continue
-        path = entry[3:]
-        if " -> " in path:
-            path = path.split(" -> ", 1)[1]
-        paths.append(path.replace("\\", "/"))
-    return sorted(set(paths))
+    tracked = git("diff", "--name-only", "-z", "HEAD").split("\0")
+    untracked = git("ls-files", "--others", "--exclude-standard", "-z").split("\0")
+    return sorted({p.replace("\\", "/") for p in tracked + untracked if p})
 
 
 def path_is_allowed(path: str) -> bool:
+    normalized = Path(path)
+    if normalized.is_absolute() or ".." in normalized.parts:
+        return False
+    if normalized.name in DENIED_BASENAMES or path.startswith(".github/") or path.startswith("ai-factory/"):
+        return False
     return path in ALLOWED_EXACT or any(path.startswith(prefix) for prefix in ALLOWED_PREFIXES)
 
 
-def validate_paths(paths: list[str]) -> None:
+def validate_candidate(paths: list[str]) -> None:
     denied = [path for path in paths if not path_is_allowed(path)]
     if denied:
-        raise RuntimeError("Refusing to stage paths outside the allowlist: " + ", ".join(denied))
+        raise RuntimeError("Blocked files outside the safe source allowlist: " + ", ".join(denied))
+    if len(paths) > MAX_CHANGED_FILES:
+        raise RuntimeError(f"Change is too broad: {len(paths)} files (limit {MAX_CHANGED_FILES}).")
+    total_lines = 0
+    for relative in paths:
+        candidate = REPO_ROOT / relative
+        if candidate.is_symlink():
+            raise RuntimeError(f"Symlinks are not accepted in AI changes: {relative}")
+        if not candidate.exists():
+            raise RuntimeError(f"Deleting files is not allowed: {relative}")
+        if not candidate.is_file():
+            raise RuntimeError(f"Only regular files may be changed: {relative}")
+        if candidate.stat().st_size > MAX_FILE_BYTES:
+            raise RuntimeError(f"File is too large for an autonomous change: {relative}")
+    diff = run_process(["git", "diff", "--numstat", "HEAD", "--", *paths], check=True).stdout
+    for line in diff.splitlines():
+        parts = line.split("\t", 2)
+        if len(parts) == 3 and parts[0].isdigit() and parts[1].isdigit():
+            total_lines += int(parts[0]) + int(parts[1])
+        elif len(parts) == 3:
+            raise RuntimeError(f"Binary file changes are not accepted: {parts[2]}")
+    if total_lines > MAX_CHANGED_LINES:
+        raise RuntimeError(f"Change is too large: {total_lines} changed lines (limit {MAX_CHANGED_LINES}).")
+    statuses = run_process(["git", "diff", "--name-status", "HEAD", "--", *paths], check=True).stdout
+    deleted = [line for line in statuses.splitlines() if line.startswith(("D\t", "R", "C"))]
+    if deleted:
+        raise RuntimeError("File deletion/rename is blocked in autonomous mode: " + "; ".join(deleted))
 
 
 def make_prompt() -> str:
-    return """You are the autonomous developer for this Linux-based, Rust-first OS repository.
+    return """You are a careful senior systems engineer working on this Linux-based, Rust-first OS repository.
 
-Read ai-factory/AGENT_RULES.md, ai-factory/ROADMAP.md, README.md, Cargo.toml and todo.md first.
+Read ai-factory/AGENT_RULES.md, ai-factory/ROADMAP.md, README.md, Cargo.toml, todo.md, and the relevant source before editing.
 
-Complete exactly ONE small, high-value task from Phase 0. Inspect actual source before making a decision. Prefer a focused code improvement or useful architecture documentation grounded in files you have read.
+Do exactly ONE small, independently verifiable task. Inspect callers, types, tests and surrounding conventions first. Prefer a tiny bug fix with a regression test over new features. If the code is ambiguous, incomplete, or the task cannot be validated, make no edits.
 
-Hard constraints:
-- Linux is the OS kernel/base; do not replace it with a new kernel.
-- The long-term direction is a custom Rust-first userspace and Wayland compositor/desktop.
-- Only edit the allowed source/documentation paths in AGENT_RULES.md.
-- Never edit ai-factory/, .git/, secrets, or GitHub workflows.
-- Do not use shell, web, subagents, external paths, network access or ask questions. Those tools are disabled.
-- Do not create broad rewrites, speculative stubs, or unverified claims.
-- If no safe task is possible, make no edits and explain why.
-
-Finish with a concise summary of the task, changed files, design decisions and known limitations. The supervisor runs tests and handles Git.
+Non-negotiable engineering rules:
+- Linux remains the kernel/base; the project is a custom Rust-first userspace and desktop.
+- Make the smallest possible diff. No broad refactors, speculative abstractions, placeholders, TODO-only implementations or unrelated formatting.
+- Preserve existing public APIs unless the task requires a documented change.
+- Add or update focused tests for behavior changes. Handle error paths and edge cases.
+- Do not suppress warnings, weaken tests, remove assertions, relax compiler settings or alter validation configuration to make a check pass.
+- Do not add dependencies unless absolutely necessary; explain the need and audit the dependency.
+- Do not edit build.rs, CI/workflows, ai-factory/, .git/, secrets, lockfile by hand, or host configuration.
+- Never claim something compiles or works unless you have evidence in the repository. The independent supervisor is the source of truth.
+- No shell, web, subagents, external paths, network, sudo, destructive operations or host installation changes.
+- Do not add fake hardware support or pretend unfinished OS subsystems work.
+- Finish with a factual summary, changed files, reasoning and known limitations.
 """
 
 
 def make_repair_prompt(output: str) -> str:
-    return f"""The last implementation failed independent validation.
+    return f"""Independent validation failed. Diagnose the first relevant failure and fix only a defect introduced by your current change.
 
-Read ai-factory/AGENT_RULES.md and inspect your changes. Fix only errors introduced by those changes. Do not broaden the task. Do not edit ai-factory/, workflows, secrets or Git metadata. Do not use shell, web, subagents, external paths or ask questions.
+Read the relevant source and tests again. Do not weaken, skip or rewrite tests, change compiler settings, add dependencies, or expand the task. If the failure is environmental or unrelated, make no further edits and explain that.
 
 Validation output:
 {output[-10000:]}
 
-If the failure appears unrelated to your changes, do not make speculative fixes; explain that instead.
+Report the exact fix and any remaining uncertainty. The supervisor reruns every gate.
 """
 
 
 def run_opencode(prompt: str, config: dict[str, Any], base_url: str) -> str:
-    env = os.environ.copy()
+    # Do not pass unrelated process secrets (tokens, cloud credentials, etc.) into the model process.
+    keep = {"PATH", "HOME", "USER", "LOGNAME", "LANG", "LC_ALL", "TERM", "TMPDIR",
+            "XDG_CONFIG_HOME", "XDG_DATA_HOME", "NO_COLOR"}
+    env = {key: value for key, value in os.environ.items() if key in keep}
     env["OPENCODE_CONFIG"] = str(FACTORY_DIR / "opencode.json")
     env["OLLAMA_OPENAI_BASE_URL"] = base_url
-    env.setdefault("NO_COLOR", "1")
-    command = [
-        os.environ.get("OPENCODE_BIN", "opencode"),
-        "run", "--model", config["model"], prompt
-    ]
+    env["NO_COLOR"] = "1"
+    command = [os.environ.get("OPENCODE_BIN", "opencode"), "run", "--model", config["model"], prompt]
     result = run_process(command, timeout=int(config["agent_timeout_seconds"]), check=False, env=env)
     if result.returncode:
         raise RuntimeError(f"OpenCode exited with {result.returncode}:\n{result.stdout[-12000:]}")
@@ -231,13 +276,42 @@ def run_opencode(prompt: str, config: dict[str, Any], base_url: str) -> str:
 
 def run_tests(config: dict[str, Any]) -> tuple[bool, str]:
     logs = []
-    for command in config["tests"]:
-        command = [str(part) for part in command]
-        result = run_process(command, timeout=1800, check=False)
+    passed = True
+    for raw_command in config["tests"]:
+        command = [str(part) for part in raw_command]
+        result = run_process(command, timeout=2400, check=False)
         logs.append(f"$ {shlex.join(command)}\n{result.stdout}")
         if result.returncode:
-            return False, "\n".join(logs)
-    return True, "\n".join(logs)
+            passed = False
+    return passed, "\n".join(logs)
+
+
+def preserve_and_rollback(paths: list[str], baseline: str, reason: str) -> str:
+    """Save a reviewable patch, then restore the clean baseline candidate paths."""
+    REJECTED_DIR.mkdir(parents=True, exist_ok=True)
+    safe_paths = [p for p in paths if p and not p.startswith(".git/")]
+    if safe_paths:
+        run_process(["git", "add", "-N", "--", *safe_paths], check=False)
+    patch = run_process(["git", "diff", "--binary", baseline, "--", *safe_paths], check=False).stdout
+    stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
+    patch_path = REJECTED_DIR / f"{stamp}.patch"
+    patch_path.write_text(f"# Rejected candidate: {reason}\n\n{patch}", encoding="utf-8")
+    tracked = run_process(["git", "restore", "--source", baseline, "--staged", "--worktree", "--", *safe_paths], check=False)
+    if tracked.returncode:
+        raise RuntimeError("Could not safely restore failed candidate; manual inspection is required.")
+    for relative in safe_paths:
+        target = REPO_ROOT / relative
+        if target.is_file() or target.is_symlink():
+            target.unlink(missing_ok=True)
+            parent = target.parent
+            while parent != REPO_ROOT:
+                try:
+                    parent.rmdir()
+                except OSError:
+                    break
+                parent = parent.parent
+    logging.warning("Rejected patch saved at %s; candidate changes rolled back to %s", patch_path, baseline)
+    return str(patch_path)
 
 
 def init_database() -> None:
@@ -265,9 +339,7 @@ def show_status() -> None:
         print("No cycles have run yet.")
         return
     with sqlite3.connect(DB_PATH) as db:
-        rows = db.execute(
-            "SELECT started_at, status, summary, commit_sha FROM cycles ORDER BY id DESC LIMIT 10"
-        ).fetchall()
+        rows = db.execute("SELECT started_at, status, summary, commit_sha FROM cycles ORDER BY id DESC LIMIT 10").fetchall()
     for row in rows:
         print(" | ".join(str(value or "") for value in row))
 
@@ -276,9 +348,10 @@ def commit_and_push(config: dict[str, Any], paths: list[str], summary: str) -> s
     git("diff", "--check")
     git("add", "--", *paths)
     staged = git("diff", "--cached", "--name-only").splitlines()
-    validate_paths(staged)
+    validate_candidate(staged)
     if not staged:
         return ""
+    git("diff", "--cached", "--check")
     clean_summary = re.sub(r"[^a-zA-Z0-9 -]", "", summary).strip() or "autonomous OS development"
     git("commit", "-m", f"ai: {clean_summary[:65]}", timeout=600)
     sha = git("rev-parse", "HEAD")
@@ -289,64 +362,66 @@ def commit_and_push(config: dict[str, Any], paths: list[str], summary: str) -> s
 
 def one_cycle(config: dict[str, Any]) -> bool:
     started = utc_now()
+    baseline = ""
+    paths: list[str] = []
     try:
         ensure_branch(config)
+        baseline = git("rev-parse", "HEAD")
         base_url = detect_ollama_base(config)
         check_ollama(base_url, config["ollama_model"])
-        logging.info("Starting one task on branch %s", config["work_branch"])
-
+        logging.info("Starting one bounded task on %s at %s", config["work_branch"], baseline[:12])
         agent_output = run_opencode(make_prompt(), config, base_url)
         paths = changed_paths()
         if not paths:
-            logging.info("No source changes produced; no commit or push.")
             record_cycle(started, "no_changes", agent_output[-1000:], details=agent_output)
             return True
-
-        validate_paths(paths)
+        validate_candidate(paths)
         passed, test_output = run_tests(config)
         repairs = int(config.get("repair_attempts", 1))
         while not passed and repairs > 0:
-            logging.warning("Validation failed; requesting one focused repair.")
+            logging.warning("Validation failed; requesting a narrowly scoped repair.")
             run_opencode(make_repair_prompt(test_output), config, base_url)
             paths = changed_paths()
-            validate_paths(paths)
+            validate_candidate(paths)
             passed, test_output = run_tests(config)
             repairs -= 1
-
         if not passed:
-            logging.error("Validation failed. No commit/push. Worktree left untouched for inspection.")
-            record_cycle(started, "validation_failed", details=test_output)
+            patch = preserve_and_rollback(paths, baseline, "validation failed")
+            record_cycle(started, "rejected_validation", details=f"{test_output}\nPatch: {patch}")
             return False
-
         paths = changed_paths()
-        validate_paths(paths)
+        validate_candidate(paths)
         if not paths:
             record_cycle(started, "no_changes_after_validation", details=test_output)
             return True
-
-        sha = commit_and_push(config, paths, agent_output.splitlines()[-1] if agent_output else "")
-        logging.info("Cycle succeeded. Commit: %s", sha)
-        record_cycle(started, "pushed" if config.get("auto_push", True) else "committed", agent_output[-1000:], sha, test_output)
+        sha = commit_and_push(config, paths, agent_output[-1000:])
+        logging.info("All quality gates passed. Commit: %s", sha)
+        record_cycle(started, "pushed" if config.get("auto_push", True) else "committed",
+                     agent_output[-1000:], sha, test_output)
         return True
     except Exception as exc:
         logging.exception("Cycle stopped safely: %s", exc)
+        if baseline and paths:
+            try:
+                patch = preserve_and_rollback(paths, baseline, str(exc))
+                logging.warning("Unsafe candidate discarded; patch retained at %s", patch)
+            except Exception:
+                logging.exception("Automatic rollback failed. Stop the service and inspect the worktree.")
         record_cycle(started, "blocked", details=str(exc))
         return False
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="JC OS Factory local autonomous developer")
+    parser = argparse.ArgumentParser(description="JC OS Factory guarded autonomous developer")
     parser.add_argument("--config", type=Path, default=FACTORY_DIR / "config.json")
     parser.add_argument("--once", action="store_true", help="run one cycle and exit")
     parser.add_argument("--status", action="store_true", help="show recent cycle history")
     args = parser.parse_args()
-
     setup_logging()
     init_database()
     if args.status:
         show_status()
         return 0
-
     config = load_config(args.config)
     lock_path = STATE_DIR / "agent.lock"
     with lock_path.open("w", encoding="utf-8") as lock_file:
@@ -355,22 +430,15 @@ def main() -> int:
         except BlockingIOError:
             logging.error("Another JC OS Factory process is already running.")
             return 2
-
         while True:
             success = one_cycle(config)
             if args.once:
                 return 0 if success else 1
+            delay = int(config["interval_seconds"])
             if not success:
-                delay = max(300, int(config.get("interval_seconds", 300)))
-                logging.error(
-                    "Cycle blocked or failed. No unsafe changes will be pushed. "
-                    "Resolve the issue (and clean the worktree if needed); checking again in %s seconds.",
-                    delay,
-                )
-                time.sleep(delay)
-                continue
-            delay = max(60, int(config.get("interval_seconds", 300)))
-            logging.info("Next cycle in %s seconds.", delay)
+                logging.error("Cycle blocked. No candidate was pushed; next attempt in %s seconds.", delay)
+            else:
+                logging.info("Next cycle in %s seconds.", delay)
             time.sleep(delay)
 
 
