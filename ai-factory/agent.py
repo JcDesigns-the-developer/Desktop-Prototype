@@ -297,7 +297,6 @@ def preserve_and_rollback(paths: list[str], baseline: str, reason: str) -> str:
     patch_path = REJECTED_DIR / f"{stamp}.patch"
     patch_path.write_text(f"# Rejected candidate: {reason}\n\n{patch}", encoding="utf-8")
     tracked_paths = run_process(["git", "ls-files", "-z", "--", *safe_paths], check=True).stdout.split("\\0")
-    tracked_paths = [path for path in tracked_paths if path]
     if tracked_paths:
         restored = run_process(
             ["git", "restore", "--source", baseline, "--staged", "--worktree", "--", *tracked_paths],
