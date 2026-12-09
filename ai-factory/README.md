@@ -36,7 +36,8 @@ Open Ubuntu in WSL2, clone this repository if you have not already, and enter it
 ```bash
 git clone https://github.com/JcDesigns-the-developer/Desktop-Prototype.git
 cd Desktop-Prototype
-git switch main
+git fetch origin ai/auto-dev
+git switch -c ai/auto-dev --track origin/ai/auto-dev
 ```
 
 Install:
