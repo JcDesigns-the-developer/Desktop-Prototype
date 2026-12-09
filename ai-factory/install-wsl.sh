@@ -49,6 +49,12 @@ if command -v gh >/dev/null 2>&1; then
     gh auth login
   fi
   gh auth setup-git
+  GH_LOGIN="$(gh api user --jq .login)"
+  GH_ID="$(gh api user --jq .id)"
+  if [[ -n "$GH_LOGIN" && -n "$GH_ID" ]]; then
+    [[ -n "$(git config user.name || true)" ]] || git config user.name "$GH_LOGIN"
+    [[ -n "$(git config user.email || true)" ]] || git config user.email "${GH_ID}+${GH_LOGIN}@users.noreply.github.com"
+  fi
 else
   echo "[warning]: install GitHub CLI or configure a Git credential helper before automatic pushes."
 fi
