@@ -290,13 +290,14 @@ def preserve_and_rollback(paths: list[str], baseline: str, reason: str) -> str:
     """Save a reviewable patch, then restore the clean baseline candidate paths."""
     REJECTED_DIR.mkdir(parents=True, exist_ok=True)
     safe_paths = [p for p in paths if p and not p.startswith(".git/")]
+    tracked_paths = run_process(["git", "ls-files", "-z", "--", *safe_paths], check=True).stdout.split("\0")
+    tracked_paths = [path for path in tracked_paths if path]
     if safe_paths:
         run_process(["git", "add", "-N", "--", *safe_paths], check=False)
     patch = run_process(["git", "diff", "--binary", baseline, "--", *safe_paths], check=False).stdout
     stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
     patch_path = REJECTED_DIR / f"{stamp}.patch"
     patch_path.write_text(f"# Rejected candidate: {reason}\n\n{patch}", encoding="utf-8")
-    tracked_paths = run_process(["git", "ls-files", "-z", "--", *safe_paths], check=True).stdout.split("\\0")
     if tracked_paths:
         restored = run_process(
             ["git", "restore", "--source", baseline, "--staged", "--worktree", "--", *tracked_paths],
