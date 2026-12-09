@@ -64,12 +64,12 @@ if [[ -z "$WINDOWS_HOST" ]]; then WINDOWS_HOST="127.0.0.1"; fi
 OLLAMA_OPENAI_BASE_URL="${OLLAMA_OPENAI_BASE_URL:-http://${WINDOWS_HOST}:11434/v1}"
 
 cat > "$FACTORY_DIR/state/environment" <<EOF
-OLLAMA_OPENAI_BASE_URL=$OLLAMA_OPENAI_OPENAI_BASE_URL
+OLLAMA_OPENAI_BASE_URL=$OLLAMA_OPENAI_BASE_URL
 OPENCODE_CONFIG=$FACTORY_DIR/opencode.json
 EOF
 
 echo "[ollama]: using $OLLAMA_OPENAI_BASE_URL"
-if ! curl --connect-timeout 3 --max-time 5 -fsS ${OLLAMA_OPENAI_BASE_URL%/v1}/api/tags >/dev/null 2>&1; then
+if ! curl --connect-timeout 3 --max-time 5 -fsS "${OLLAMA_OPENAI_BASE_URL%/v1}/api/tags" >/dev/null 2>&1; then
   echo "[warning]: WSL request to Ollama failed."
   echo "Run ai-factory/setup-windows.ps1 in Windows PowerShell, restart Ollama, then rerun this installer."
 fi
